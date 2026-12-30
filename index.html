@@ -154,24 +154,33 @@
                     <div class="text-sm font-bold text-indigo-800 mb-3 flex items-center gap-1.5">
                         <span>⚙️</span> 建立新房間設定
                     </div>
-                    <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div class="grid grid-cols-3 gap-2 mb-3">
                         <div>
-                            <label class="block text-xs font-bold text-slate-600 mb-1">盤面大小 (自動匹配球數)</label>
-                            <select id="select-grid-size" class="w-full px-3 py-2 rounded-xl bg-white border border-indigo-200 font-bold text-sm focus:outline-none focus:border-indigo-400">
-                                <option value="3">3 × 3 (共 9 號)</option>
-                                <option value="5" selected>5 × 5 (共 25 號)</option>
-                                <option value="7">7 × 7 (共 49 號)</option>
-                                <option value="9">9 × 9 (共 81 號)</option>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">盤面大小</label>
+                            <select id="select-grid-size" class="w-full px-2.5 py-2 rounded-xl bg-white border border-indigo-200 font-bold text-sm focus:outline-none focus:border-indigo-400">
+                                <option value="3">3 × 3 (9號)</option>
+                                <option value="5" selected>5 × 5 (25號)</option>
+                                <option value="7">7 × 7 (49號)</option>
+                                <option value="9">9 × 9 (81號)</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-600 mb-1">獲勝連線數</label>
-                            <select id="select-target-lines" class="w-full px-3 py-2 rounded-xl bg-white border border-indigo-200 font-bold text-sm focus:outline-none focus:border-indigo-400">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">連線數</label>
+                            <select id="select-target-lines" class="w-full px-2.5 py-2 rounded-xl bg-white border border-indigo-200 font-bold text-sm focus:outline-none focus:border-indigo-400">
                                 <option value="1">1 條線</option>
                                 <option value="2">2 條線</option>
                                 <option value="3" selected>3 條線</option>
                                 <option value="4">4 條線</option>
-                                <option value="5">5 條線 (大賓果)</option>
+                                <option value="5">5 條線</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1">贏幾局</label>
+                            <select id="select-target-wins" class="w-full px-2.5 py-2 rounded-xl bg-white border border-indigo-200 font-bold text-sm focus:outline-none focus:border-indigo-400">
+                                <option value="1" selected>1 局</option>
+                                <option value="2">2 局</option>
+                                <option value="3">3 局</option>
+                                <option value="5">5 局</option>
                             </select>
                         </div>
                     </div>
@@ -204,6 +213,7 @@
                     <div class="flex gap-2 text-xs font-bold">
                         <span id="waiting-range-badge" class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800">範圍 1~25</span>
                         <span id="waiting-lines-badge" class="px-3 py-1.5 rounded-full bg-pink-100 text-pink-800">目標 3 條線</span>
+                        <span id="waiting-wins-badge" class="px-3 py-1.5 rounded-full bg-indigo-100 text-indigo-800">先贏 1 局</span>
                     </div>
                 </div>
 
@@ -243,6 +253,8 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                    <span class="px-3 py-1 rounded-full bg-purple-100 text-purple-800">第 <span id="game-round-num">1</span> 局</span>
+                    <span class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800">先贏：<span id="game-target-wins">1</span> 局</span>
                     <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800">目標：<span id="game-target-lines">3</span> 條線</span>
                     <span class="px-3 py-1 rounded-full bg-sky-100 text-sky-800">剩餘：<span id="remaining-count">25</span> 顆</span>
                 </div>
@@ -341,7 +353,8 @@
             <h2 class="text-3xl font-black bg-gradient-to-r from-amber-500 via-pink-500 to-purple-500 bg-clip-text text-transparent">
                 BINGO！大獲全勝！
             </h2>
-            <p id="winner-subtitle" class="text-slate-600 font-bold mt-1 mb-5">恭喜達成目標連線數！</p>
+            <p id="winner-subtitle" class="text-slate-600 font-bold mt-1 mb-2">恭喜達成目標連線數！</p>
+            <p id="next-round-countdown" class="text-sm font-black text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-xl py-2 px-3 mb-4 hidden">⏳ 10 秒後自動開啟下一局...</p>
 
             <!-- 排名列表 -->
             <div id="winner-ranking-list" class="bg-slate-50 rounded-2xl p-4 mb-6 flex flex-col gap-2 text-left max-h-[240px] overflow-y-auto">
@@ -352,7 +365,12 @@
                 <button id="btn-play-again" class="hidden btn-candy flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-black text-lg">
                     🔄 再來一局！
                 </button>
-
+                <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
+                    關閉
+                </button>
+                <button id="btn-modal-leave" class="px-4 py-3.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-base transition">
+                    離開房間
+                </button>
             </div>
         </div>
     </div>
@@ -390,6 +408,9 @@
         let isSpinningLocally = false;
         let isMuted = false;
         let winnerModalShownForGame = false;
+        let roundHandledForKey = null;
+        let nextRoundTimer = null;
+        let nextRoundRemaining = 0;
 
         // 樂透球配色表
         const BALL_COLORS = [
@@ -769,6 +790,7 @@
             const gridSize = parseInt($('select-grid-size').value, 10);
             const range = gridSize * gridSize;
             const targetLines = parseInt($('select-target-lines').value, 10);
+            const targetWins = parseInt($('select-target-wins').value, 10) || 1;
             const code = generateRoomCode();
             myCard = generateBingoCard(gridSize);
 
@@ -779,6 +801,10 @@
                 gridSize,
                 range,
                 targetLines,
+                targetWins,
+                round: 1,
+                matchFinished: false,
+                matchWinners: [],
                 drawnNumbers: [],
                 turnOrder: [currentUser.uid],
                 currentTurnIndex: 0,
@@ -790,6 +816,7 @@
                         name: nickname,
                         ready: true,
                         lines: 0,
+                        wins: 0,
                         card: myCard,
                         joinedAt: Date.now()
                     }
@@ -880,6 +907,7 @@
                         name: nickname,
                         ready: false,
                         lines: 0,
+                        wins: 0,
                         card: myCard,
                         joinedAt: Date.now()
                     },
@@ -912,6 +940,13 @@
                 data.turnOrder = Array.isArray(data.turnOrder) ? data.turnOrder : Object.keys(data.players || {});
                 data.winnerIds = Array.isArray(data.winnerIds) ? data.winnerIds : [];
                 data.players = data.players || {};
+                if (currentRoomData && (data.round || 1) > (currentRoomData.round || 1)) {
+                    clearNextRoundCountdown();
+                    roundHandledForKey = null;
+                    winnerModalShownForGame = false;
+                    lastDrawnNumberSeen = null;
+                    $('winner-modal').classList.add('hidden');
+                }
                 currentRoomData = data;
                 renderRoomState(data);
             }, (err) => {
@@ -928,7 +963,9 @@
             }
             currentRoomCode = null;
             currentRoomData = null;
+            clearNextRoundCountdown();
             winnerModalShownForGame = false;
+            roundHandledForKey = null;
             lastDrawnNumberSeen = null;
             $('winner-modal').classList.add('hidden');
             switchView('lobby');
@@ -1012,6 +1049,7 @@
             const range = data.range || gridSize * gridSize;
             $('waiting-range-badge').textContent = `${gridSize}×${gridSize} (1~${range})`;
             $('waiting-lines-badge').textContent = `目標 ${data.targetLines || 3} 條線`;
+            $('waiting-wins-badge').textContent = `先贏 ${data.targetWins || 1} 局`;
 
             const players = Object.values(data.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
             $('waiting-player-count').textContent = `${players.length} 人`;
@@ -1059,7 +1097,11 @@
             const drawnSet = new Set(drawn);
             const latestNum = drawn.length > 0 ? drawn[drawn.length - 1] : null;
 
+            const roundNum = Number(data.round) || 1;
+            const targetWins = Number(data.targetWins) || 1;
             $('game-room-badge').textContent = data.code || currentRoomCode;
+            $('game-round-num').textContent = roundNum;
+            $('game-target-wins').textContent = targetWins;
             $('game-target-lines').textContent = targetLines;
             $('my-lines-target').textContent = targetLines;
             $('remaining-count').textContent = Math.max(0, maxRange - drawn.length);
@@ -1161,7 +1203,10 @@
 
             const playersStatusEl = $('game-players-status');
             playersStatusEl.innerHTML = '';
-            const playersArr = Object.values(data.players || {}).sort((a, b) => (b.lines || 0) - (a.lines || 0));
+            const playersArr = Object.values(data.players || {}).sort((a, b) => {
+                if ((b.wins || 0) !== (a.wins || 0)) return (b.wins || 0) - (a.wins || 0);
+                return (b.lines || 0) - (a.lines || 0);
+            });
             playersArr.forEach(p => {
                 const isTurn = p.uid === turnUid;
                 const row = document.createElement('div');
@@ -1171,9 +1216,14 @@
                         <span>${isTurn ? '🎯' : '👤'}</span>
                         <span class="truncate">${p.name}</span>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-black text-xs whitespace-nowrap">
-                        ${p.lines || 0} / ${targetLines} 線
-                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-black text-xs">
+                            ${p.wins || 0}/${targetWins} 勝
+                        </span>
+                        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-black text-xs">
+                            ${p.lines || 0}/${targetLines} 線
+                        </span>
+                    </div>
                 `;
                 playersStatusEl.appendChild(row);
             });
@@ -1181,31 +1231,142 @@
             setTimeout(resizeCanvas, 50);
 
             const winners = playersArr.filter(p => (p.lines || 0) >= targetLines);
-            if (winners.length > 0 && !winnerModalShownForGame) {
-                winnerModalShownForGame = true;
-                showWinnerModal(data, playersArr, winners);
+            const roundKey = `${roundNum}_${winners.map(w => w.uid).sort().join(',')}`;
+            if (winners.length > 0 && roundHandledForKey !== roundKey && !data.isSpinning) {
+                roundHandledForKey = roundKey;
+                handleRoundCompleted(data, playersArr, winners);
             }
         }
 
-        function showWinnerModal(data, playersArr, winners) {
+        function clearNextRoundCountdown() {
+            if (nextRoundTimer) {
+                clearInterval(nextRoundTimer);
+                nextRoundTimer = null;
+            }
+            nextRoundRemaining = 0;
+            const cdEl = $('next-round-countdown');
+            if (cdEl) cdEl.classList.add('hidden');
+        }
+
+        async function startNextRound(roomData) {
+            if (!roomData || !currentRoomCode) return;
+            const gridSize = roomData.gridSize || Math.round(Math.sqrt(roomData.range || 25));
+            const nextRound = (Number(roomData.round) || 1) + 1;
+            const updates = {
+                status: 'playing',
+                round: nextRound,
+                drawnNumbers: [],
+                currentTurnIndex: 0,
+                isSpinning: false,
+                winnerIds: []
+            };
+            Object.keys(roomData.players || {}).forEach(uid => {
+                updates[`players/${uid}/lines`] = 0;
+                updates[`players/${uid}/card`] = generateBingoCard(gridSize);
+            });
+            winnerModalShownForGame = false;
+            lastDrawnNumberSeen = null;
+            clearNextRoundCountdown();
+            $('winner-modal').classList.add('hidden');
+            await updateRoomData(currentRoomCode, updates);
+        }
+
+        function startNextRoundCountdown() {
+            clearNextRoundCountdown();
+            const cdEl = $('next-round-countdown');
+            if (!cdEl) return;
+            nextRoundRemaining = 10;
+            cdEl.textContent = `⏳ ${nextRoundRemaining} 秒後自動開啟下一局...`;
+            cdEl.classList.remove('hidden');
+
+            nextRoundTimer = setInterval(async () => {
+                nextRoundRemaining -= 1;
+                if (nextRoundRemaining > 0) {
+                    cdEl.textContent = `⏳ ${nextRoundRemaining} 秒後自動開啟下一局...`;
+                    return;
+                }
+                clearNextRoundCountdown();
+                const latestData = currentRoomData;
+                if (!latestData || !currentUser) return;
+                const isHost = latestData.hostId === currentUser.uid;
+                if (isHost || useLocalMode) {
+                    try {
+                        await startNextRound(latestData);
+                    } catch (e) {
+                        console.warn('Auto next round failed:', e);
+                    }
+                }
+            }, 1000);
+        }
+
+        async function handleRoundCompleted(data, playersArr, winners) {
+            const targetWins = Number(data.targetWins) || 1;
+            const isHost = currentUser && data.hostId === currentUser.uid;
+
+            // 由房主或本機模式寫入本局勝場數，避免重複累加
+            const updatedPlayers = playersArr.map(p => ({ ...p }));
+            if (isHost || useLocalMode) {
+                const winUpdates = {};
+                winners.forEach(w => {
+                    const nextWins = (Number(w.wins) || 0) + 1;
+                    winUpdates[`players/${w.uid}/wins`] = nextWins;
+                    const target = updatedPlayers.find(p => p.uid === w.uid);
+                    if (target) target.wins = nextWins;
+                });
+                const matchWinners = updatedPlayers.filter(p => (p.wins || 0) >= targetWins);
+                if (matchWinners.length > 0) {
+                    winUpdates.matchFinished = true;
+                    winUpdates.matchWinners = matchWinners.map(w => w.uid);
+                }
+                try {
+                    await updateRoomData(currentRoomCode, winUpdates);
+                } catch (e) {
+                    console.warn('Failed to update round wins:', e);
+                }
+            }
+
+            const matchWinners = updatedPlayers.filter(p => (p.wins || 0) >= targetWins);
+            const isMatchOver = matchWinners.length > 0;
+            showWinnerModal(data, updatedPlayers, winners, isMatchOver, matchWinners);
+        }
+
+        function showWinnerModal(data, playersArr, winners, isMatchOver = false, matchWinners = []) {
             playWinSound();
             if (typeof confetti === 'function') {
-                confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+                confetti({ particleCount: isMatchOver ? 180 : 100, spread: 85, origin: { y: 0.6 } });
             }
+            const roundNum = Number(data.round) || 1;
+            const targetWins = Number(data.targetWins) || 1;
             const winnerNames = winners.map(w => w.name).join('、');
-            $('winner-subtitle').textContent = `恭喜 ${winnerNames} 率先達成 ${data.targetLines || 3} 條連線！`;
+
+            const titleEl = document.querySelector('#winner-modal h2');
+            if (isMatchOver) {
+                const champNames = matchWinners.map(w => w.name).join('、');
+                if (titleEl) titleEl.textContent = '🏆 總冠軍出爐！';
+                $('winner-subtitle').textContent = `恭喜 ${champNames} 率先贏得 ${targetWins} 局！`;
+                clearNextRoundCountdown();
+            } else {
+                if (titleEl) titleEl.textContent = `🎉 第 ${roundNum} 局 BINGO！`;
+                $('winner-subtitle').textContent = `本局由 ${winnerNames} 獲勝（先贏 ${targetWins} 局奪冠）`;
+                startNextRoundCountdown();
+            }
 
             const rankList = $('winner-ranking-list');
             rankList.innerHTML = '';
-            playersArr.forEach((p, idx) => {
+            const sorted = [...playersArr].sort((a, b) => {
+                if ((b.wins || 0) !== (a.wins || 0)) return (b.wins || 0) - (a.wins || 0);
+                return (b.lines || 0) - (a.lines || 0);
+            });
+            sorted.forEach((p, idx) => {
                 const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`;
                 const item = document.createElement('div');
                 item.className = 'flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 font-bold text-sm';
-                item.innerHTML = `<span>${medal} ${p.name}</span><span class="text-pink-600">${p.lines || 0} 條線</span>`;
+                item.innerHTML = `<span>${medal} ${p.name}</span><span class="text-pink-600">${p.wins || 0} 勝 / ${p.lines || 0} 條線</span>`;
                 rankList.appendChild(item);
             });
 
             const isHost = currentUser && data.hostId === currentUser.uid;
+            $('btn-play-again').textContent = isMatchOver ? '🔄 重新開賽！' : '⏭️ 立即下一局';
             $('btn-play-again').classList.toggle('hidden', !isHost);
             $('winner-modal').classList.remove('hidden');
         }
@@ -1475,6 +1636,9 @@
             if (currentRoomData.hostId !== currentUser.uid) return;
             await updateRoomData(currentRoomCode, {
                 status: 'playing',
+                round: currentRoomData.round || 1,
+                matchFinished: false,
+                matchWinners: [],
                 drawnNumbers: [],
                 currentTurnIndex: 0,
                 isSpinning: false,
@@ -1548,22 +1712,32 @@
 
         $('btn-play-again').addEventListener('click', async () => {
             if (!currentRoomData || !currentUser || currentRoomData.hostId !== currentUser.uid) return;
-            const gridSize = currentRoomData.gridSize || Math.round(Math.sqrt(currentRoomData.range || 25));
-            const updates = {
-                status: 'playing',
-                drawnNumbers: [],
-                currentTurnIndex: 0,
-                isSpinning: false,
-                winnerIds: []
-            };
-            Object.keys(currentRoomData.players).forEach(uid => {
-                updates[`players/${uid}/lines`] = 0;
-                updates[`players/${uid}/card`] = generateBingoCard(gridSize);
-            });
-            winnerModalShownForGame = false;
-            lastDrawnNumberSeen = null;
-            $('winner-modal').classList.add('hidden');
-            await updateRoomData(currentRoomCode, updates);
+            clearNextRoundCountdown();
+            if (currentRoomData.matchFinished) {
+                const gridSize = currentRoomData.gridSize || Math.round(Math.sqrt(currentRoomData.range || 25));
+                const updates = {
+                    status: 'playing',
+                    round: 1,
+                    matchFinished: false,
+                    matchWinners: [],
+                    drawnNumbers: [],
+                    currentTurnIndex: 0,
+                    isSpinning: false,
+                    winnerIds: []
+                };
+                Object.keys(currentRoomData.players || {}).forEach(uid => {
+                    updates[`players/${uid}/lines`] = 0;
+                    updates[`players/${uid}/wins`] = 0;
+                    updates[`players/${uid}/card`] = generateBingoCard(gridSize);
+                });
+                winnerModalShownForGame = false;
+                roundHandledForKey = null;
+                lastDrawnNumberSeen = null;
+                $('winner-modal').classList.add('hidden');
+                await updateRoomData(currentRoomCode, updates);
+            } else {
+                await startNextRound(currentRoomData);
+            }
         });
 
         $('btn-close-modal')?.addEventListener('click', () => {
