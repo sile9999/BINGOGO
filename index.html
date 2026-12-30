@@ -369,7 +369,9 @@
                 <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
                     關閉
                 </button>
-
+                <button id="btn-modal-leave" class="px-4 py-3.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-base transition">
+                    離開房間
+                </button>
             </div>
         </div>
     </div>
@@ -414,6 +416,8 @@
         let turnTimerKey = null;
         let turnRemaining = 10;
         let isAutoDrawing = false;
+        let heartbeatTimer = null;
+        let autoDrawWatcherTimer = null;
 
         // 樂透球配色表
         const BALL_COLORS = [
@@ -830,6 +834,7 @@
             if (useLocalMode) {
                 currentRoomCode = code;
                 saveLocalRoom(code, roomData);
+                startRoomHeartbeat(code);
                 showToast(`已建立房間 ${code}！（本機模式）`, 'success');
                 return;
             }
@@ -838,6 +843,8 @@
                 await set(getRoomRef(code), roomData);
                 currentRoomCode = code;
                 subscribeRoom(code);
+                startRoomHeartbeat(code);
+                startRoomHeartbeat(code);
                 showToast(`已建立房間 ${code}！`, 'success');
             } catch (err) {
                 console.warn('Create room error:', err);
@@ -961,6 +968,7 @@
         }
 
         function leaveRoomLocal() {
+            stopHeartbeat();
             stopVoiceChat();
             if (roomUnsubscribe) {
                 roomUnsubscribe();
@@ -1094,6 +1102,67 @@
                 : '等待房主開始遊戲...';
         }
 
+        function stopHeartbeat() {
+            if (heartbeatTimer) {
+                clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
+            if (autoDrawWatcherTimer) {
+                clearInterval(autoDrawWatcherTimer);
+                autoDrawWatcherTimer = null;
+            }
+        }
+
+        function startRoomHeartbeat(code) {
+            stopHeartbeat();
+            if (!code || !currentUser) return;
+
+            const beat = async () => {
+                if (!currentRoomCode || !currentUser) return;
+                const now = Date.now();
+                try {
+                    if (useLocalMode) {
+                        const room = getLocalRoom(currentRoomCode);
+                        if (room && room.players && room.players[currentUser.uid]) {
+                            room.players[currentUser.uid].lastSeen = now;
+                            saveLocalRoom(currentRoomCode, room);
+                        }
+                        return;
+                    }
+                    const playerRef = ref(db, `events_bingo/${currentRoomCode}/players/${currentUser.uid}`);
+                    await update(playerRef, { lastSeen: now });
+                    try {
+                        await onDisconnect(ref(db, `events_bingo/${currentRoomCode}/players/${currentUser.uid}/lastSeen`)).set(0);
+                    } catch (_) {}
+                } catch (_) {}
+            };
+
+            beat();
+            heartbeatTimer = setInterval(beat, 3000);
+
+            // 任何在線玩家都作為備援監聽：若目前回合者離線/逾時，由在線玩家中 uid 最小者接手自動抽號
+            autoDrawWatcherTimer = setInterval(async () => {
+                const latest = currentRoomData;
+                if (!latest || latest.status !== 'playing' || latest.matchFinished || latest.isSpinning) return;
+                if (isSpinningLocally || isAutoDrawing || !currentUser) return;
+
+                const deadline = Number(latest.turnDeadlineAt) || 0;
+                if (!deadline || Date.now() < deadline) return;
+
+                const players = latest.players || {};
+                const now = Date.now();
+                const onlineUids = Object.values(players)
+                    .filter(p => p && p.uid && (now - (Number(p.lastSeen) || 0)) < 12000)
+                    .map(p => p.uid)
+                    .sort();
+
+                const leaderUid = onlineUids[0] || latest.hostId;
+                if (useLocalMode || currentUser.uid === leaderUid) {
+                    await executeDrawNumber(true);
+                }
+            }, 1000);
+        }
+
         function clearTurnCountdown() {
             if (turnTimer) {
                 clearInterval(turnTimer);
@@ -1119,7 +1188,7 @@
             }
 
             if (isAuto) {
-                showToast('回合逾時 10 秒，系統自動為本回合抽號！', 'warn');
+                showToast('回合逾時 10 秒（或玩家離線），系統自動抽號！', 'warn');
             }
 
             const bounceTimer = setInterval(playBounceSound, 110);
@@ -1152,14 +1221,16 @@
                         const pick = available[Math.floor(Math.random() * available.length)];
                         const orderLen = (data.turnOrder && data.turnOrder.length) ? data.turnOrder.length : 1;
                         const nextTurn = ((data.currentTurnIndex || 0) + 1) % orderLen;
+                        const nextDeadline = Date.now() + 10000;
                         await updateRoomData(currentRoomCode, {
                             drawnNumbers: [...drawn, pick],
                             currentTurnIndex: nextTurn,
+                            turnDeadlineAt: nextDeadline,
                             isSpinning: false
                         });
                         showToast(`${isAuto ? '系統自動' : ''}開出號碼：${pick}！`, 'success');
                     } else {
-                        await updateRoomData(currentRoomCode, { isSpinning: false });
+                        await updateRoomData(currentRoomCode, { isSpinning: false, turnDeadlineAt: 0 });
                         showToast('所有號碼都已經開出囉！', 'warn');
                     }
                 } catch (e) {
@@ -1183,7 +1254,8 @@
             }
             const roundNum = Number(data.round) || 1;
             const turnIdx = Number(data.currentTurnIndex) || 0;
-            const key = `${roundNum}_${turnIdx}_${turnUid}_${drawnLen}`;
+            const deadline = Number(data.turnDeadlineAt) || (Date.now() + 10000);
+            const key = `${roundNum}_${turnIdx}_${turnUid}_${drawnLen}_${deadline}`;
 
             if (turnTimerKey !== key) {
                 if (turnTimer) {
@@ -1191,34 +1263,23 @@
                     turnTimer = null;
                 }
                 turnTimerKey = key;
-                turnRemaining = 10;
 
-                if (badge) {
-                    badge.textContent = `${turnRemaining}s`;
-                    badge.classList.remove('hidden');
-                }
-
-                turnTimer = setInterval(async () => {
-                    turnRemaining -= 1;
+                const updateBadge = () => {
+                    const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+                    turnRemaining = sec;
                     if (badge) {
-                        badge.textContent = `${Math.max(0, turnRemaining)}s`;
+                        badge.textContent = `${sec}s`;
                         badge.classList.remove('hidden');
                     }
-                    if (turnRemaining > 0) return;
+                };
 
-                    clearTurnCountdown();
-                    const latest = currentRoomData;
-                    if (!latest || latest.status !== 'playing' || latest.matchFinished || latest.isSpinning) return;
-
-                    const isHost = currentUser && latest.hostId === currentUser.uid;
-                    const isTurnPlayer = currentUser && turnUid === currentUser.uid;
-                    if (useLocalMode || isHost || isTurnPlayer) {
-                        await executeDrawNumber(true);
+                updateBadge();
+                turnTimer = setInterval(() => {
+                    updateBadge();
+                    if (Date.now() >= deadline) {
+                        clearTurnCountdown();
                     }
-                }, 1000);
-            } else if (badge) {
-                badge.textContent = `${Math.max(0, turnRemaining)}s`;
-                badge.classList.remove('hidden');
+                }, 500);
             }
         }
 
@@ -1392,6 +1453,7 @@
             const updates = {
                 status: 'playing',
                 round: nextRound,
+                turnDeadlineAt: Date.now() + 10000,
                 drawnNumbers: [],
                 currentTurnIndex: 0,
                 isSpinning: false,
@@ -1774,6 +1836,7 @@
             await updateRoomData(currentRoomCode, {
                 status: 'playing',
                 round: currentRoomData.round || 1,
+                turnDeadlineAt: Date.now() + 10000,
                 matchFinished: false,
                 matchWinners: [],
                 drawnNumbers: [],
