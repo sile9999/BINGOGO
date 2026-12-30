@@ -179,10 +179,6 @@
                     </button>
                 </div>
 
-
-
-
-
                 <p id="auth-status" class="text-center text-xs text-slate-400 mt-4 font-medium">正在連線至遊戲伺服器...</p>
             </div>
         </section>
@@ -355,9 +351,12 @@
                 <button id="btn-play-again" class="hidden btn-candy flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-black text-lg">
                     🔄 再來一局！
                 </button>
-              <button id="btn-leave" class="hidden px-3 py-2 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-sm transition">
-                離開房間
-            </button>
+                <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
+                    關閉
+                </button>
+                <button id="btn-modal-leave" class="px-4 py-3.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-base transition">
+                    離開房間
+                </button>
             </div>
         </div>
     </div>
@@ -371,7 +370,6 @@
         // ==========================================
         // 1. Firebase 初始化與狀態管理
         // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
         const firebaseConfig = {
             apiKey: "AIzaSyDfajfgTmrYRSo7lyRa4j23rsODFzFZSRY",
             authDomain: "gogogame-ce8ba.firebaseapp.com",
@@ -389,7 +387,7 @@
         let currentRoomData = null;
 
         // 個人狀態
-        let myCard = []; // 長度 25 的數字陣列
+        let myCard = [];
         let myLines = 0;
         let myWinningIndices = new Set();
         let lastDrawnNumberSeen = null;
@@ -448,9 +446,9 @@
 
         function playRevealSound() {
             if (isMuted) return;
-            playTone(523.25, 'triangle', 0.15, 0.2); // C5
-            setTimeout(() => playTone(659.25, 'triangle', 0.15, 0.2), 100); // E5
-            setTimeout(() => playTone(783.99, 'triangle', 0.35, 0.25), 200); // G5
+            playTone(523.25, 'triangle', 0.15, 0.2);
+            setTimeout(() => playTone(659.25, 'triangle', 0.15, 0.2), 100);
+            setTimeout(() => playTone(783.99, 'triangle', 0.35, 0.25), 200);
         }
 
         function playWinSound() {
@@ -505,6 +503,17 @@
             return code;
         }
 
+        function setByPath(obj, path, value) {
+            const parts = path.split('/');
+            let cur = obj;
+            for (let i = 0; i < parts.length - 1; i++) {
+                const k = parts[i];
+                if (!cur[k] || typeof cur[k] !== 'object') cur[k] = {};
+                cur = cur[k];
+            }
+            cur[parts[parts.length - 1]] = value;
+        }
+
         // ==========================================
         // 4. 樂透搖搖機 Canvas 動畫
         // ==========================================
@@ -512,7 +521,6 @@
         const ctx = canvas ? canvas.getContext('2d') : null;
         let drumBalls = [];
         let drumSpinSpeed = 0;
-        let animFrameId = null;
 
         function initDrumBalls(maxRange = 25) {
             if (!canvas) return;
@@ -523,12 +531,11 @@
             const ballCount = Math.min(Math.max(12, maxRange), 25);
             drumBalls = [];
             for (let i = 1; i <= ballCount; i++) {
-                const num = i;
-                const colorInfo = getBallColor(num);
+                const colorInfo = getBallColor(i);
                 const angle = Math.random() * Math.PI * 2;
                 const dist = Math.random() * (drumR * 0.65);
                 drumBalls.push({
-                    num,
+                    num: i,
                     x: cx + Math.cos(angle) * dist,
                     y: cy + Math.sin(angle) * dist,
                     vx: (Math.random() - 0.5) * 3,
@@ -566,17 +573,14 @@
                 const speedMult = drumSpinSpeed > 0 ? 4.8 : 0.7;
 
                 drumBalls.forEach(b => {
-                    // 重力與攪拌力
                     if (drumSpinSpeed > 0) {
                         b.vx += (Math.random() - 0.5) * 2.2;
                         b.vy += (Math.random() - 0.5) * 2.2;
-                        // 向上吹氣效果
                         b.vy -= 0.15;
                     } else {
-                        b.vy += 0.06; // 溫和重力
+                        b.vy += 0.06;
                     }
 
-                    // 速度限制
                     const maxV = drumSpinSpeed > 0 ? 9 : 2.5;
                     const vLen = Math.hypot(b.vx, b.vy);
                     if (vLen > maxV) {
@@ -587,7 +591,6 @@
                     b.x += b.vx * (speedMult * 0.5 + 0.5);
                     b.y += b.vy * (speedMult * 0.5 + 0.5);
 
-                    // 圓形邊界反彈
                     const dx = b.x - cx;
                     const dy = b.y - cy;
                     const dist = Math.hypot(dx, dy);
@@ -601,7 +604,6 @@
                         b.vy = (b.vy - 2 * dot * ny) * 0.85;
                     }
 
-                    // 繪製立體樂透球
                     const grad = ctx.createRadialGradient(
                         b.x - b.radius * 0.3, b.y - b.radius * 0.3, b.radius * 0.1,
                         b.x, b.y, b.radius
@@ -615,7 +617,6 @@
                     ctx.fillStyle = grad;
                     ctx.fill();
 
-                    // 球面白色數字圓底
                     ctx.beginPath();
                     ctx.arc(b.x, b.y, b.radius * 0.55, 0, Math.PI * 2);
                     ctx.fillStyle = 'rgba(255,255,255,0.9)';
@@ -628,11 +629,11 @@
                     ctx.fillText(b.num, b.x, b.y + 1);
                 });
             }
-            animFrameId = requestAnimationFrame(animateDrum);
+            requestAnimationFrame(animateDrum);
         }
 
         // ==========================================
-        // 5. Firebase 認證與房間連線邏輯
+        // 5. Firebase 認證、連線探測與本機降級
         // ==========================================
         let useLocalMode = false;
         const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('party_bingo_channel') : null;
@@ -671,7 +672,6 @@
             };
         }
 
-        // 監聽其他分頁的 localStorage 變更（備援同步機制）
         window.addEventListener('storage', (event) => {
             if (useLocalMode && currentRoomCode && event.key === LOCAL_STORAGE_PREFIX + currentRoomCode && event.newValue) {
                 try {
@@ -695,40 +695,62 @@
         }
 
         async function initFirebase() {
-            if (!firebaseConfig) {
+            const statusEl = $('auth-status');
+            const setStatus = (text, cls) => {
+                if (!statusEl) return;
+                statusEl.textContent = text;
+                statusEl.className = cls;
+            };
+
+            if (!firebaseConfig?.databaseURL) {
                 enableLocalMode('未偵測到雲端設定，已啟用本機模式（可多分頁遊玩）');
                 return;
             }
+
             try {
                 app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getDatabase(app);
 
+                let authSucceeded = false;
                 try {
                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                         await signInWithCustomToken(auth, __initial_auth_token);
                     } else {
                         await signInAnonymously(auth);
                     }
+                    authSucceeded = true;
                 } catch (authErr) {
-                    console.warn('Anonymous auth skipped (using open RTDB rules):', authErr);
-                    currentUser = { uid: 'guest_' + Math.random().toString(36).slice(2, 10) };
+                    console.warn('Anonymous auth failed:', authErr);
                 }
+
+                // 探測 RTDB 是否可讀（逾時 5 秒視為連線失敗）
+                const probePromise = get(ref(db, 'events_bingo/.probe'));
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('RTDB timeout')), 5000));
+                await Promise.race([probePromise, timeoutPromise]);
 
                 onAuthStateChanged(auth, (user) => {
                     if (user) currentUser = user;
                 });
 
-                $('auth-status').textContent = '✅ 已連線至遊戲伺服器 (Realtime DB)，可以開始遊玩！';
-                $('auth-status').classList.replace('text-slate-400', 'text-emerald-600');
+                if (!currentUser) {
+                    currentUser = { uid: 'guest_' + Math.random().toString(36).slice(2, 10) };
+                }
+
+                useLocalMode = false;
+                setStatus(
+                    authSucceeded
+                        ? '✅ 已連線至遊戲伺服器 (Realtime DB)，可以開始遊玩！'
+                        : '✅ 已連線至遊戲伺服器（免登入模式），可以開始遊玩！',
+                    'text-center text-xs text-emerald-600 mt-4 font-medium'
+                );
             } catch (err) {
                 console.warn('Firebase init fallback to local mode:', err);
-                enableLocalMode('雲端連線失敗，已自動切換為本機模式（支援多分頁遊玩）');
+                enableLocalMode('雲端連線失敗或權限受限，已自動切換為本機模式（僅同瀏覽器多分頁）');
             }
         }
 
         function getRoomRef(code) {
-            // 直接使用您規則中已開通讀寫的 events_bingo 路徑
             return ref(db, `events_bingo/${code}`);
         }
 
@@ -736,35 +758,13 @@
             if (useLocalMode) {
                 const room = getLocalRoom(code);
                 if (!room) return;
-                Object.entries(updates).forEach(([key, val]) => {
-                    if (key.startsWith('players/')) {
-                        const parts = key.split('/');
-                        const uid = parts[1];
-                        const field = parts[2];
-                        if (room.players && room.players[uid]) {
-                            if (field) room.players[uid][field] = val;
-                            else room.players[uid] = val;
-                        } else if (!field) {
-                            room.players = room.players || {};
-                            room.players[uid] = val;
-                        }
-                    } else {
-                        room[key] = val;
-                    }
-                });
+                Object.entries(updates).forEach(([key, val]) => setByPath(room, key, val));
                 saveLocalRoom(code, room);
                 return;
             }
-
-            try {
-                await update(getRoomRef(code), updates);
-            } catch (err) {
-                console.warn('RTDB update error:', err);
-                throw err;
-            }
+            await update(getRoomRef(code), updates);
         }
 
-        // 建立新房間
         async function createRoom() {
             if (!currentUser) return showToast('正在連線伺服器，請稍候...', 'warn');
             const nickname = $('input-nickname').value.trim();
@@ -779,7 +779,7 @@
             const roomData = {
                 code,
                 hostId: currentUser.uid,
-                status: 'waiting', // waiting, playing, finished
+                status: 'waiting',
                 gridSize,
                 range,
                 targetLines,
@@ -814,13 +814,18 @@
                 subscribeRoom(code);
                 showToast(`已建立房間 ${code}！`, 'success');
             } catch (err) {
-                console.warn('Create room fallback:', err);
-                showToast('建立房間失敗，請再試一次', 'error');
+                console.warn('Create room error:', err);
+                const isPermission = String(err?.code || err?.message || '').toUpperCase().includes('PERMISSION');
+                showToast(
+                    isPermission
+                        ? '伺服器拒絕寫入（請檢查 Firebase RTDB Rules）'
+                        : '建立房間失敗，請再試一次',
+                    'error'
+                );
             }
         }
 
-        // 加入房間
-        async function joinRoom(isRetry = false) {
+        async function joinRoom() {
             if (!currentUser) return showToast('正在連線伺服器，請稍候...', 'warn');
             const nickname = $('input-nickname').value.trim();
             if (!nickname) return showToast('請先輸入你的遊戲暱稱！', 'error');
@@ -831,7 +836,7 @@
             if (useLocalMode) {
                 const data = getLocalRoom(code);
                 if (!data) {
-                    return showToast('找不到房間代碼（注意：本機模式僅支援同瀏覽器多分頁同玩，無法跨裝置連線）', 'error');
+                    return showToast('找不到房間代碼（本機模式僅支援同瀏覽器多分頁）', 'error');
                 }
                 if (data.status === 'playing' && !data.players[currentUser.uid]) {
                     return showToast('這個房間已經開始遊戲囉！', 'warn');
@@ -894,7 +899,6 @@
             }
         }
 
-        // 監聽房間即時變化
         function subscribeRoom(code) {
             if (roomUnsubscribe) {
                 roomUnsubscribe();
@@ -908,7 +912,6 @@
                     return;
                 }
                 const data = snap.val();
-                // RTDB 陣列為空時不會儲存欄位，這裡補上預設空陣列避免錯誤
                 data.drawnNumbers = Array.isArray(data.drawnNumbers) ? data.drawnNumbers : [];
                 data.turnOrder = Array.isArray(data.turnOrder) ? data.turnOrder : Object.keys(data.players || {});
                 data.winnerIds = Array.isArray(data.winnerIds) ? data.winnerIds : [];
@@ -942,7 +945,6 @@
             const total = gridSize * gridSize;
             const nums = [];
             for (let i = 1; i <= total; i++) nums.push(i);
-            // Fisher-Yates 洗牌演算法
             for (let i = nums.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [nums[i], nums[j]] = [nums[j], nums[i]];
@@ -954,7 +956,6 @@
             let lines = 0;
             const winningIndices = new Set();
 
-            // 檢查橫排
             for (let r = 0; r < gridSize; r++) {
                 let full = true;
                 for (let c = 0; c < gridSize; c++) {
@@ -966,7 +967,6 @@
                 }
             }
 
-            // 檢查直列
             for (let c = 0; c < gridSize; c++) {
                 let full = true;
                 for (let r = 0; r < gridSize; r++) {
@@ -978,7 +978,6 @@
                 }
             }
 
-            // 檢查主對角線
             let diag1 = true;
             for (let i = 0; i < gridSize; i++) {
                 if (!drawnSet.has(card[i * gridSize + i])) { diag1 = false; break; }
@@ -988,7 +987,6 @@
                 for (let i = 0; i < gridSize; i++) winningIndices.add(i * gridSize + i);
             }
 
-            // 檢查副對角線
             let diag2 = true;
             for (let i = 0; i < gridSize; i++) {
                 if (!drawnSet.has(card[i * gridSize + (gridSize - 1 - i)])) { diag2 = false; break; }
@@ -1052,11 +1050,9 @@
 
             const isHost = currentUser && data.hostId === currentUser.uid;
             $('btn-start-game').classList.toggle('hidden', !isHost);
-            if (isHost) {
-                $('waiting-hint').textContent = '你是房主！確認大家都準備好後，點擊「開始遊戲！」';
-            } else {
-                $('waiting-hint').textContent = '等待房主開始遊戲...';
-            }
+            $('waiting-hint').textContent = isHost
+                ? '你是房主！確認大家都準備好後，點擊「開始遊戲！」'
+                : '等待房主開始遊戲...';
         }
 
         function renderGameRoom(data) {
@@ -1073,7 +1069,6 @@
             $('remaining-count').textContent = Math.max(0, maxRange - drawn.length);
             $('drawn-count').textContent = drawn.length;
 
-            // 回合與搖獎控制
             const turnOrder = Array.isArray(data.turnOrder) && data.turnOrder.length > 0
                 ? data.turnOrder
                 : Object.keys(data.players || {});
@@ -1101,7 +1096,6 @@
                 waitBox.innerHTML = `等待 <span id="waiting-turn-name" class="text-indigo-600 font-black">${turnPlayer?.name || '--'}</span> 搖出號碼...`;
             }
 
-            // 最新開出號碼
             const latestEl = $('latest-ball-display');
             if (latestNum !== null) {
                 const c = getBallColor(latestNum);
@@ -1118,7 +1112,6 @@
                 latestEl.style.setProperty('--ball-dark', '#64748b');
             }
 
-            // 個人賓果卡
             const me = currentUser && data.players ? data.players[currentUser.uid] : null;
             if (me && Array.isArray(me.card) && me.card.length === maxRange) {
                 myCard = me.card;
@@ -1131,12 +1124,10 @@
             myWinningIndices = winningIndices;
             $('my-lines-count').textContent = lines;
 
-            // 若我的連線數有變化，同步更新到資料庫
             if (me && me.lines !== lines && currentRoomCode && currentUser) {
                 updateRoomData(currentRoomCode, { [`players/${currentUser.uid}/lines`]: lines }).catch(() => {});
             }
 
-            // 繪製賓果盤面
             const boardEl = $('bingo-board');
             boardEl.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
             boardEl.innerHTML = '';
@@ -1157,7 +1148,6 @@
                 boardEl.appendChild(cell);
             });
 
-            // 歷史開獎號碼區
             const historyEl = $('history-balls');
             if (drawn.length === 0) {
                 historyEl.innerHTML = '<span class="text-xs text-slate-400 self-center">尚未開出任何號碼</span>';
@@ -1173,7 +1163,6 @@
                 });
             }
 
-            // 玩家即時戰況排行榜
             const playersStatusEl = $('game-players-status');
             playersStatusEl.innerHTML = '';
             const playersArr = Object.values(data.players || {}).sort((a, b) => (b.lines || 0) - (a.lines || 0));
@@ -1193,10 +1182,8 @@
                 playersStatusEl.appendChild(row);
             });
 
-            // 確保搖搖機畫布在遊戲畫面顯示後尺寸正確
             setTimeout(resizeCanvas, 50);
 
-            // 檢查勝利條件
             const winners = playersArr.filter(p => (p.lines || 0) >= targetLines);
             if (winners.length > 0 && !winnerModalShownForGame) {
                 winnerModalShownForGame = true;
@@ -1233,9 +1220,9 @@
         let isVoiceJoined = false;
         let isVoiceMuted = false;
         let localStream = null;
-        let peerConnections = {}; // { peerUid: RTCPeerConnection }
-        let remoteAudios = {}; // { peerUid: HTMLAudioElement }
-        let voiceListeners = []; // 用來取消訂閱的清理函式
+        let peerConnections = {};
+        let remoteAudios = {};
+        let voiceListeners = [];
 
         const RTC_CONFIG = {
             iceServers: [
@@ -1347,7 +1334,6 @@
             await set(myPeerRef, { uid: currentUser.uid, joinedAt: Date.now() });
             try { onDisconnect(myPeerRef).remove(); } catch (e) {}
 
-            // 監聽給自己的 WebRTC 信令 (Offer / Answer / ICE Candidate)
             const mySignalsRef = ref(db, `events_bingo/${currentRoomCode}/voiceSignals/${currentUser.uid}`);
             const unsubSignals = onChildAdded(mySignalsRef, async (snap) => {
                 const msg = snap.val();
@@ -1376,18 +1362,15 @@
             });
             voiceListeners.push(unsubSignals);
 
-            // 監聽房內已加入語音的玩家並主動發起連線
             const peersRef = ref(db, `events_bingo/${currentRoomCode}/voicePeers`);
             const unsubPeers = onValue(peersRef, async (snap) => {
                 const peers = snap.val() || {};
                 const activeIds = new Set(Object.keys(peers));
 
-                // 清理已離開語音的玩家
                 Object.keys(peerConnections).forEach(uid => {
                     if (!activeIds.has(uid)) closePeerConnection(uid);
                 });
 
-                // 與其他玩家建立連線（由 uid 較大者主動發起 Offer 避免衝突）
                 for (const peerUid of activeIds) {
                     if (peerUid === currentUser.uid || peerConnections[peerUid]) continue;
                     if (currentUser.uid > peerUid) {
@@ -1465,19 +1448,12 @@
 
         $('btn-create-room').addEventListener('click', createRoom);
         $('btn-join-room').addEventListener('click', joinRoom);
-
-        $('btn-leave').addEventListener('click', () => {
-            leaveRoomLocal();
-        });
+        $('btn-leave').addEventListener('click', leaveRoomLocal);
+        $('btn-modal-leave')?.addEventListener('click', leaveRoomLocal);
 
         $('btn-copy-code').addEventListener('click', () => {
             if (!currentRoomCode) return;
-            const input = document.createElement('input');
-            input.value = currentRoomCode;
-            document.body.appendChild(input);
-            input.select();
-            document.execCommand('copy');
-            document.body.removeChild(input);
+            navigator.clipboard?.writeText(currentRoomCode).catch(() => {});
             showToast(`已複製房號：${currentRoomCode}`, 'success');
         });
 
@@ -1485,12 +1461,7 @@
             if (!currentRoomCode) return;
             const inviteUrl = new URL(window.location.href);
             inviteUrl.searchParams.set('room', currentRoomCode);
-            const input = document.createElement('input');
-            input.value = inviteUrl.toString();
-            document.body.appendChild(input);
-            input.select();
-            document.execCommand('copy');
-            document.body.removeChild(input);
+            navigator.clipboard?.writeText(inviteUrl.toString()).catch(() => {});
             showToast(`已複製邀請連結！朋友點開即可帶入房號 ${currentRoomCode}`, 'success');
         });
 
@@ -1515,23 +1486,18 @@
             });
         });
 
-        // 核心：搖動開獎
         $('btn-spin-draw').addEventListener('click', async () => {
             if (!currentRoomData || !currentUser || isSpinningLocally) return;
             isSpinningLocally = true;
             ensureAudio();
-
-            // 確保畫布尺寸與球體正確顯示
             resizeCanvas();
 
-            // 通知全場開始搖獎
             try {
                 await updateRoomData(currentRoomCode, { isSpinning: true });
             } catch (e) {
                 console.error('Failed to set isSpinning:', e);
             }
 
-            // 播放攪拌音效
             const bounceTimer = setInterval(playBounceSound, 110);
 
             setTimeout(async () => {
@@ -1604,18 +1570,16 @@
             await updateRoomData(currentRoomCode, updates);
         });
 
-        $('btn-close-modal').addEventListener('click', () => {
+        $('btn-close-modal')?.addEventListener('click', () => {
             $('winner-modal').classList.add('hidden');
         });
 
-        // 啟動
         window.addEventListener('resize', resizeCanvas);
         window.onload = () => {
             resizeCanvas();
             animateDrum();
             initFirebase();
 
-            // 若網址帶有 ?room=XXXX，自動填入房號欄位
             const params = new URLSearchParams(window.location.search);
             const roomFromUrl = params.get('room');
             if (roomFromUrl) {
