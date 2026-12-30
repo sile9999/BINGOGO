@@ -369,9 +369,7 @@
                 <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
                     關閉
                 </button>
-                <button id="btn-modal-leave" class="px-4 py-3.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-base transition">
-                    離開房間
-                </button>
+
             </div>
         </div>
     </div>
@@ -950,6 +948,11 @@
                 data.turnOrder = Array.isArray(data.turnOrder) ? data.turnOrder : Object.keys(data.players || {});
                 data.winnerIds = Array.isArray(data.winnerIds) ? data.winnerIds : [];
                 data.players = data.players || {};
+                if (currentUser && data.status === 'waiting' && !data.players[currentUser.uid] && data.hostId !== currentUser.uid) {
+                    showToast('你已被房主移出等候區', 'warn');
+                    leaveRoomLocal();
+                    return;
+                }
                 if (currentRoomData && (data.round || 1) > (currentRoomData.round || 1)) {
                     clearNextRoundCountdown();
                     clearTurnCountdown();
@@ -1069,20 +1072,29 @@
 
             const listEl = $('waiting-players-list');
             listEl.innerHTML = '';
+            const amIHost = !!(currentUser && data.hostId === currentUser.uid);
             players.forEach(p => {
                 const isHost = p.uid === data.hostId;
                 const isMe = currentUser && p.uid === currentUser.uid;
+                const canKick = amIHost && !isHost;
                 const card = document.createElement('div');
-                card.className = 'flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200';
+                card.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200';
                 card.innerHTML = `
                     <div class="flex items-center gap-2 font-bold text-slate-700 truncate">
                         <span>${isHost ? '👑' : '😊'}</span>
                         <span class="truncate">${p.name}${isMe ? ' (你)' : ''}</span>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-black ${p.ready ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}">
-                        ${p.ready ? '已準備' : '準備中'}
-                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-black ${p.ready ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}">
+                            ${p.ready ? '已準備' : '準備中'}
+                        </span>
+                        ${canKick ? `<button type="button" data-kick-uid="${p.uid}" data-kick-name="${String(p.name || '').replace(/"/g, '&quot;')}" class="btn-kick-player px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-black transition" title="移除此玩家">移除</button>` : ''}
+                    </div>
                 `;
+                const kickBtn = card.querySelector('.btn-kick-player');
+                if (kickBtn) {
+                    kickBtn.addEventListener('click', () => kickPlayerFromWaiting(p.uid, p.name));
+                }
                 listEl.appendChild(card);
             });
 
@@ -1100,6 +1112,45 @@
             $('waiting-hint').textContent = isHost
                 ? '你是房主！確認大家都準備好後，點擊「開始遊戲！」'
                 : '等待房主開始遊戲...';
+        }
+
+        async function kickPlayerFromWaiting(targetUid, targetName) {
+            if (!currentRoomCode || !currentRoomData || !currentUser) return;
+            if (currentRoomData.hostId !== currentUser.uid) return;
+            if (targetUid === currentUser.uid) return;
+            if (currentRoomData.status !== 'waiting') {
+                return showToast('只能在等候區移除玩家', 'warn');
+            }
+
+            const players = { ...(currentRoomData.players || {}) };
+            if (!players[targetUid]) return;
+            delete players[targetUid];
+
+            const turnOrder = (Array.isArray(currentRoomData.turnOrder) ? currentRoomData.turnOrder : Object.keys(players))
+                .filter(uid => uid !== targetUid);
+
+            if (useLocalMode) {
+                const room = getLocalRoom(currentRoomCode);
+                if (!room) return;
+                room.players = players;
+                room.turnOrder = turnOrder;
+                room.currentTurnIndex = 0;
+                saveLocalRoom(currentRoomCode, room);
+                showToast(`已移除玩家「${targetName || targetUid}」`, 'success');
+                return;
+            }
+
+            try {
+                await remove(ref(db, `events_bingo/${currentRoomCode}/players/${targetUid}`));
+                await update(getRoomRef(currentRoomCode), {
+                    turnOrder,
+                    currentTurnIndex: 0
+                });
+                showToast(`已移除玩家「${targetName || targetUid}」`, 'success');
+            } catch (err) {
+                console.warn('Kick player error:', err);
+                showToast('移除玩家失敗，請稍後再試', 'error');
+            }
         }
 
         function stopHeartbeat() {
