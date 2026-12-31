@@ -273,29 +273,7 @@
             <!-- 遊戲主要兩欄網格 -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-                <!-- 左側：最新開出 + 回合提示 + 排行榜 -->
-                <div class="lg:col-span-4 flex flex-col gap-4">
-                    <div class="bg-white/85 backdrop-blur-md rounded-[2rem] p-5 shadow-xl border-2 border-white flex flex-col items-center text-center">
-                        <span class="text-sm font-bold text-slate-500 mb-3">最新開出號碼</span>
-                        <div id="latest-ball-display" class="w-24 h-24 rounded-full flex items-center justify-center text-white font-black text-4xl lotto-ball-3d transition-all duration-300" style="--ball-color: #cbd5e1; --ball-dark: #64748b;">
-                            ?
-                        </div>
-
-                        <div id="turn-action-box" class="w-full mt-5 py-3.5 px-4 rounded-2xl bg-slate-100 text-slate-500 font-bold text-sm sm:text-base">
-                            等待 <span id="waiting-turn-name" class="text-indigo-600 font-black">--</span> 選號...
-                        </div>
-                    </div>
-
-                    <!-- 玩家即時排行榜 -->
-                    <div class="bg-white/85 backdrop-blur-md rounded-2xl p-4 shadow-md border border-white">
-                        <h3 class="text-sm font-black text-slate-700 mb-2.5 flex items-center gap-1.5">
-                            <span>🏆</span> 即時戰況
-                        </h3>
-                        <div id="game-players-status" class="flex flex-col gap-2">
-                            <!-- 動態產生玩家進度 -->
-                        </div>
-                    </div>
-                </div>
+                
 
                 <!-- 右側：個人賓果卡 + 歷史開獎 -->
                 <div class="lg:col-span-8 flex flex-col gap-4">
@@ -321,6 +299,30 @@
                             <!-- 動態產生格子 -->
                         </div>
                     </div>
+
+                 <!-- 左側：最新開出 + 回合提示 + 排行榜 -->
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    <div class="bg-white/85 backdrop-blur-md rounded-[2rem] p-5 shadow-xl border-2 border-white flex flex-col items-center text-center">
+                        <span class="text-sm font-bold text-slate-500 mb-3">最新開出號碼</span>
+                        <div id="latest-ball-display" class="w-24 h-24 rounded-full flex items-center justify-center text-white font-black text-4xl lotto-ball-3d transition-all duration-300" style="--ball-color: #cbd5e1; --ball-dark: #64748b;">
+                            ?
+                        </div>
+
+                        <div id="turn-action-box" class="w-full mt-5 py-3.5 px-4 rounded-2xl bg-slate-100 text-slate-500 font-bold text-sm sm:text-base">
+                            等待 <span id="waiting-turn-name" class="text-indigo-600 font-black">--</span> 選號...
+                        </div>
+                    </div>
+
+                    <!-- 玩家即時排行榜 -->
+                    <div class="bg-white/85 backdrop-blur-md rounded-2xl p-4 shadow-md border border-white">
+                        <h3 class="text-sm font-black text-slate-700 mb-2.5 flex items-center gap-1.5">
+                            <span>🏆</span> 即時戰況
+                        </h3>
+                        <div id="game-players-status" class="flex flex-col gap-2">
+                            <!-- 動態產生玩家進度 -->
+                        </div>
+                    </div>
+                </div>
 
                     <!-- 歷史開獎號碼區 -->
                     <div class="bg-white/85 backdrop-blur-md rounded-2xl p-4 shadow-md border border-white">
