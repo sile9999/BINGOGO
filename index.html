@@ -2022,7 +2022,7 @@
         // ==========================================
         // 8. 互動事件綁定
         // ==========================================
-        $('btn-voice-toggle').addEventListener('click', () => {
+        $('btn-copy-link').addEventListener('click', async () => {
             if (isVoiceJoined) {
                 stopVoiceChat();
                 showToast('已離開語音聊天', 'info');
