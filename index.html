@@ -2062,8 +2062,23 @@
             if (!currentRoomCode) return;
             const inviteUrl = new URL(window.location.href);
             inviteUrl.searchParams.set('room', currentRoomCode);
-            navigator.clipboard?.writeText(inviteUrl.toString()).catch(() => {});
-            showToast(`已複製邀請連結！朋友點開即可帶入房號 ${currentRoomCode}`, 'success');
+
+            const room = currentRoomData || {};
+            const gridSize = room.gridSize || Math.round(Math.sqrt(room.range || 25));
+            const range = room.range || gridSize * gridSize;
+            const targetLines = room.targetLines || 3;
+            const targetWins = room.targetWins || 1;
+            const roundNum = room.round || 1;
+
+            const inviteText = [
+                `🎉 邀請你加入「派對樂透賓果」房間：${currentRoomCode}`,
+                `📋 比賽規則：${gridSize}×${gridSize} 盤面（號碼 1~${range}）｜目標 ${targetLines} 條線｜先贏 ${targetWins} 局奪冠（目前第 ${roundNum} 局）`,
+                `🔗 加入連結：${inviteUrl.toString()}`
+                `備註 : 加入後可開啟語音對罵功能`
+            ].join('\n');
+
+            navigator.clipboard?.writeText(inviteText).catch(() => {});
+            showToast(`已複製邀請連結與比賽規則（房號 ${currentRoomCode}）！`, 'success');
         });
 
         $('btn-toggle-ready').addEventListener('click', async () => {
