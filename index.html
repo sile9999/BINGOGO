@@ -1086,6 +1086,7 @@
                         <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0 ${isPlayerOnline(p) ? 'bg-emerald-500' : 'bg-slate-300'}" title="${isPlayerOnline(p) ? '線上' : '離線'}"></span>
                         <span class="truncate">${p.name}${isMe ? ' (你)' : ''}</span>
                         <span class="text-[11px] font-bold px-1.5 py-0.5 rounded-md ${isPlayerOnline(p) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-500'}">${isPlayerOnline(p) ? '線上' : '離線'}</span>
+                        ${speakingUids.has(p.uid) ? '<span class="text-[11px] font-black px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 animate-pulse">🎙️ 講話中</span>' : ''}
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         <span class="px-2.5 py-1 rounded-full text-xs font-black ${p.ready ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}">
@@ -1497,6 +1498,7 @@
                         <span class="inline-block w-2 h-2 rounded-full shrink-0 ${isPlayerOnline(p) ? 'bg-emerald-500' : 'bg-slate-300'}" title="${isPlayerOnline(p) ? '線上' : '離線'}"></span>
                         <span class="truncate">${p.name}</span>
                         <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isPlayerOnline(p) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-500'}">${isPlayerOnline(p) ? '線上' : '離線'}</span>
+                        ${speakingUids.has(p.uid) ? '<span class="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 animate-pulse">🎙️ 講話中</span>' : ''}
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-black text-xs">
@@ -1673,6 +1675,11 @@
         let peerConnections = {};
         let remoteAudios = {};
         let voiceListeners = [];
+        let speakingUids = new Set();
+        let voiceSpeakingTimer = null;
+        let localAudioCtx = null;
+        let localAnalyser = null;
+        let remoteAnalysers = {};
 
         const RTC_CONFIG = {
             iceServers: [
@@ -1680,6 +1687,103 @@
                 { urls: 'stun:stun1.l.google.com:19302' }
             ]
         };
+
+        function setSpeakingUid(uid, isSpeaking) {
+            if (!uid) return;
+            const had = speakingUids.has(uid);
+            if (isSpeaking) speakingUids.add(uid);
+            else speakingUids.delete(uid);
+            if (had !== isSpeaking && currentRoomData) {
+                renderRoomState(currentRoomData);
+            }
+        }
+
+        function attachAudioAnalyser(key, stream, isLocal = false) {
+            if (!stream || stream.getAudioTracks().length === 0) return;
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextClass) return;
+                const ctx = isLocal
+                    ? (localAudioCtx || (localAudioCtx = new AudioContextClass()))
+                    : new AudioContextClass();
+                if (ctx.state === 'suspended') {
+                    ctx.resume().catch(() => {});
+                }
+                const src = ctx.createMediaStreamSource(stream);
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 256;
+                analyser.smoothingTimeConstant = 0.6;
+                src.connect(analyser);
+                const dataArray = new Uint8Array(analyser.frequencyBinCount);
+                if (isLocal) {
+                    localAnalyser = analyser;
+                    localAnalyser._dataArray = dataArray;
+                } else {
+                    remoteAnalysers[key] = { ctx, analyser, dataArray };
+                }
+            } catch (_) {}
+        }
+
+        function cleanupAnalysers(key = null) {
+            if (key) {
+                const entry = remoteAnalysers[key];
+                if (entry) {
+                    try { entry.ctx.close(); } catch (_) {}
+                    delete remoteAnalysers[key];
+                }
+                speakingUids.delete(key);
+                return;
+            }
+            Object.keys(remoteAnalysers).forEach(k => cleanupAnalysers(k));
+            if (localAudioCtx) {
+                try { localAudioCtx.close(); } catch (_) {}
+                localAudioCtx = null;
+            }
+            localAnalyser = null;
+            speakingUids.clear();
+        }
+
+        function startVoiceSpeakingMonitor() {
+            if (voiceSpeakingTimer) {
+                clearInterval(voiceSpeakingTimer);
+                voiceSpeakingTimer = null;
+            }
+            let lastPublishedSpeaking = null;
+            voiceSpeakingTimer = setInterval(async () => {
+                if (!isVoiceJoined || !currentUser) return;
+                let localSpeaking = false;
+                if (localAnalyser && localStream && !isVoiceMuted && !isVoiceListenOnly) {
+                    const trackEnabled = localStream.getAudioTracks().some(t => t.enabled);
+                    if (trackEnabled) {
+                        localAnalyser.getByteFrequencyData(localAnalyser._dataArray);
+                        let sum = 0;
+                        for (let i = 0; i < localAnalyser._dataArray.length; i++) {
+                            sum += localAnalyser._dataArray[i];
+                        }
+                        const avg = sum / localAnalyser._dataArray.length;
+                        localSpeaking = avg > 18;
+                    }
+                }
+                setSpeakingUid(currentUser.uid, localSpeaking);
+
+                if (currentRoomCode && !useLocalMode && db && lastPublishedSpeaking !== localSpeaking) {
+                    lastPublishedSpeaking = localSpeaking;
+                    update(ref(db, `events_bingo/${currentRoomCode}/voicePeers/${currentUser.uid}`), {
+                        speaking: localSpeaking
+                    }).catch(() => {});
+                }
+
+                Object.entries(remoteAnalysers).forEach(([peerUid, entry]) => {
+                    entry.analyser.getByteFrequencyData(entry.dataArray);
+                    let sum = 0;
+                    for (let i = 0; i < entry.dataArray.length; i++) {
+                        sum += entry.dataArray[i];
+                    }
+                    const avg = sum / entry.dataArray.length;
+                    setSpeakingUid(peerUid, avg > 16);
+                });
+            }, 180);
+        }
 
         function updateVoiceUI() {
             const btnToggle = $('btn-voice-toggle');
@@ -1749,6 +1853,7 @@
                 }
                 audio.srcObject = event.streams[0];
                 audio.play().catch(() => {});
+                attachAudioAnalyser(peerUid, event.streams[0], false);
             };
 
             pc.onconnectionstatechange = () => {
@@ -1770,6 +1875,7 @@
                 remoteAudios[peerUid].remove();
                 delete remoteAudios[peerUid];
             }
+            cleanupAnalysers(peerUid);
         }
 
         async function startVoiceChat() {
@@ -1802,9 +1908,14 @@
             await set(myPeerRef, {
                 uid: currentUser.uid,
                 listenOnly: isVoiceListenOnly,
+                speaking: false,
                 joinedAt: Date.now()
             });
             try { onDisconnect(myPeerRef).remove(); } catch (e) {}
+            if (localStream && !isVoiceListenOnly) {
+                attachAudioAnalyser(currentUser.uid, localStream, true);
+            }
+            startVoiceSpeakingMonitor();
 
             const mySignalsRef = ref(db, `events_bingo/${currentRoomCode}/voiceSignals/${currentUser.uid}`);
             const unsubSignals = onChildAdded(mySignalsRef, async (snap) => {
@@ -1838,6 +1949,11 @@
             const unsubPeers = onValue(peersRef, async (snap) => {
                 const peers = snap.val() || {};
                 const activeIds = new Set(Object.keys(peers));
+                Object.entries(peers).forEach(([peerUid, info]) => {
+                    if (peerUid !== currentUser.uid) {
+                        setSpeakingUid(peerUid, Boolean(info && info.speaking));
+                    }
+                });
 
                 Object.keys(peerConnections).forEach(uid => {
                     if (!activeIds.has(uid)) closePeerConnection(uid);
@@ -1883,6 +1999,11 @@
                 try { unsub(); } catch (e) {}
             });
             voiceListeners = [];
+            if (voiceSpeakingTimer) {
+                clearInterval(voiceSpeakingTimer);
+                voiceSpeakingTimer = null;
+            }
+            cleanupAnalysers();
 
             Object.keys(peerConnections).forEach(closePeerConnection);
 
