@@ -2052,10 +2052,41 @@
         $('btn-leave').addEventListener('click', leaveRoomLocal);
         $('btn-modal-leave')?.addEventListener('click', leaveRoomLocal);
 
-        $('btn-copy-code').addEventListener('click', () => {
+        async function copyTextToClipboard(text) {
+            if (!text) return false;
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                }
+            } catch (_) {}
+
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.top = '-9999px';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                ta.setSelectionRange(0, ta.value.length);
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return Boolean(ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        $('btn-copy-code').addEventListener('click', async () => {
             if (!currentRoomCode) return;
-            navigator.clipboard?.writeText(currentRoomCode).catch(() => {});
-            showToast(`已複製房號：${currentRoomCode}`, 'success');
+            const ok = await copyTextToClipboard(currentRoomCode);
+            if (ok) {
+                showToast(`已複製房號：${currentRoomCode}`, 'success');
+            } else {
+                showToast(`無法自動複製，請手動記下房號：${currentRoomCode}`, 'warn');
+            }
         });
 
         $('btn-copy-link').addEventListener('click', () => {
@@ -2077,8 +2108,13 @@
                 `備註 : 加入後可開啟語音對罵功能`
             ].join('\n');
 
-            navigator.clipboard?.writeText(inviteText).catch(() => {});
-            showToast(`已複製邀請連結與比賽規則（房號 ${currentRoomCode}）！`, 'success');
+            const ok = await copyTextToClipboard(inviteText);
+            if (ok) {
+                showToast(`已複製邀請連結與比賽規則（房號 ${currentRoomCode}）！`, 'success');
+            } else {
+                window.prompt('請手動複製以下邀請內容：', inviteText);
+                showToast('已開啟手動複製視窗', 'warn');
+            }
         });
 
         $('btn-toggle-ready').addEventListener('click', async () => {
