@@ -112,6 +112,9 @@
             <button id="btn-mute" class="p-2.5 rounded-2xl bg-white/80 hover:bg-white shadow-sm border border-white/60 text-lg transition" title="開關音效">
                 🔊
             </button>
+            <button id="btn-close-room" class="hidden px-3 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition shadow-sm" title="踢出所有玩家並關閉房間">
+                🔒 關閉房間
+            </button>
             <button id="btn-leave" class="hidden px-3 py-2 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-sm transition">
                 離開房間
             </button>
@@ -172,7 +175,7 @@
                                 <option value="7">7 × 7 (49號)</option>
                                 <option value="9">8 × 8 (64號)</option>
                                 <option value="9">9 × 9 (81號)</option>
-                                <option value="11">11 × 11 (121號)</option>        
+                                <option value="11">11 × 11 (121號)</option>
                             </select>
                         </div>
                         <div>
@@ -311,7 +314,7 @@
                                 <!-- 動態產生玩家進度 -->
                             </div>
                         </div>
-                          <div class="bg-white/85 backdrop-blur-md rounded-[2rem] p-5 shadow-xl border-2 border-white flex flex-col items-center text-center">
+                        <div class="bg-white/85 backdrop-blur-md rounded-[2rem] p-5 shadow-xl border-2 border-white flex flex-col items-center text-center">
                             <span class="text-sm font-bold text-slate-500 mb-3">最新開出號碼</span>
                             <div id="latest-ball-display" class="w-24 h-24 rounded-full flex items-center justify-center text-white font-black text-4xl lotto-ball-3d transition-all duration-300" style="--ball-color: #cbd5e1; --ball-dark: #64748b;">
                                 ?
@@ -355,12 +358,17 @@
                 <!-- 動態產生排名 -->
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-3">
-                <button id="btn-play-again" class="hidden btn-candy flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-black text-lg">
-                    🔄 再來一局！
-                </button>
-                <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
-                    關閉
+            <div class="flex flex-col gap-2.5">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button id="btn-play-again" class="hidden btn-candy flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-black text-lg">
+                        🔄 再來一局！
+                    </button>
+                    <button id="btn-close-modal" class="px-4 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base transition">
+                        關閉
+                    </button>
+                </div>
+                <button id="btn-modal-close-room" class="hidden w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-base transition shadow">
+                    🔒 關閉房間（一鍵踢出所有玩家）
                 </button>
             </div>
         </div>
@@ -390,6 +398,7 @@
         let currentRoomCode = null;
         let roomUnsubscribe = null;
         let currentRoomData = null;
+        let isClosingRoomByHost = false;
 
         // 個人狀態
         let myCard = [];
@@ -491,6 +500,12 @@
             }, 2400);
         }
 
+        function syncHeaderHostControls() {
+            const inRoom = Boolean(currentRoomCode && currentRoomData);
+            const isHost = Boolean(inRoom && currentUser && currentRoomData.hostId === currentUser.uid);
+            $('btn-close-room')?.classList.toggle('hidden', !isHost);
+        }
+
         function switchView(viewName) {
             ['lobby', 'waiting', 'game'].forEach(v => {
                 $(`view-${v}`).classList.toggle('hidden', v !== viewName);
@@ -500,6 +515,9 @@
             if (voiceBtn) voiceBtn.classList.toggle('hidden', viewName === 'lobby');
             if (viewName === 'lobby') {
                 stopVoiceChat();
+                $('btn-close-room')?.classList.add('hidden');
+            } else {
+                syncHeaderHostControls();
             }
         }
 
@@ -554,9 +572,33 @@
             }
         }
 
+        function removeLocalRoom(code, broadcastClose = true) {
+            try {
+                localStorage.removeItem(LOCAL_STORAGE_PREFIX + code);
+                if (broadcastClose && localChannel) {
+                    localChannel.postMessage({ type: 'room_closed', code });
+                }
+            } catch (e) {}
+        }
+
         if (localChannel) {
             localChannel.onmessage = (event) => {
-                if (event.data && event.data.type === 'room_update' && event.data.code === currentRoomCode) {
+                if (!event.data) return;
+                if (event.data.type === 'room_closed' && event.data.code === currentRoomCode) {
+                    if (!isClosingRoomByHost) {
+                        showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                    }
+                    leaveRoomLocal();
+                    return;
+                }
+                if (event.data.type === 'room_update' && event.data.code === currentRoomCode) {
+                    if (event.data.data?.status === 'closed') {
+                        if (!isClosingRoomByHost) {
+                            showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                        }
+                        leaveRoomLocal();
+                        return;
+                    }
                     currentRoomData = event.data.data;
                     renderRoomState(event.data.data);
                 }
@@ -564,9 +606,23 @@
         }
 
         window.addEventListener('storage', (event) => {
-            if (useLocalMode && currentRoomCode && event.key === LOCAL_STORAGE_PREFIX + currentRoomCode && event.newValue) {
+            if (useLocalMode && currentRoomCode && event.key === LOCAL_STORAGE_PREFIX + currentRoomCode) {
+                if (!event.newValue) {
+                    if (!isClosingRoomByHost) {
+                        showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                    }
+                    leaveRoomLocal();
+                    return;
+                }
                 try {
                     const data = JSON.parse(event.newValue);
+                    if (data?.status === 'closed') {
+                        if (!isClosingRoomByHost) {
+                            showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                        }
+                        leaveRoomLocal();
+                        return;
+                    }
                     currentRoomData = data;
                     renderRoomState(data);
                 } catch (e) {}
@@ -733,8 +789,8 @@
 
             if (useLocalMode) {
                 const data = getLocalRoom(code);
-                if (!data) {
-                    return showToast('找不到房間代碼（本機模式僅支援同瀏覽器多分頁）', 'error');
+                if (!data || data.status === 'closed') {
+                    return showToast('找不到房間代碼或房間已關閉', 'error');
                 }
                 if (data.status === 'playing' && !data.players[currentUser.uid]) {
                     return showToast('這個房間已經開始遊戲囉！', 'warn');
@@ -767,6 +823,7 @@
                 if (!snap.exists()) return showToast('找不到這個房間代碼，請確認是否正確！', 'error');
 
                 const data = snap.val();
+                if (data.status === 'closed') return showToast('這個房間已經關閉囉！', 'warn');
                 if (data.status === 'playing' && (!data.players || !data.players[currentUser.uid])) {
                     return showToast('這個房間已經開始遊戲囉！', 'warn');
                 }
@@ -809,11 +866,20 @@
             if (useLocalMode) return;
             roomUnsubscribe = onValue(getRoomRef(code), (snap) => {
                 if (!snap.exists()) {
-                    showToast('房間已解散或不存在', 'warn');
+                    if (!isClosingRoomByHost) {
+                        showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                    }
                     leaveRoomLocal();
                     return;
                 }
                 const data = snap.val();
+                if (data.status === 'closed') {
+                    if (!isClosingRoomByHost) {
+                        showToast('房主已關閉房間，已將所有玩家移出', 'warn');
+                    }
+                    leaveRoomLocal();
+                    return;
+                }
                 data.drawnNumbers = Array.isArray(data.drawnNumbers) ? data.drawnNumbers : [];
                 data.turnOrder = Array.isArray(data.turnOrder) ? data.turnOrder : Object.keys(data.players || {});
                 data.winnerIds = Array.isArray(data.winnerIds) ? data.winnerIds : [];
@@ -854,6 +920,7 @@
             }
             currentRoomCode = null;
             currentRoomData = null;
+            isClosingRoomByHost = false;
             clearNextRoundCountdown();
             clearTurnCountdown();
             winnerModalShownForGame = false;
@@ -862,7 +929,56 @@
             isSubmittingPick = false;
             lastDrawnNumberSeen = null;
             $('winner-modal').classList.add('hidden');
+            $('btn-modal-close-room')?.classList.add('hidden');
             switchView('lobby');
+        }
+
+        async function closeRoomAsHost() {
+            if (!currentRoomCode || !currentRoomData || !currentUser) return;
+            if (currentRoomData.hostId !== currentUser.uid) {
+                return showToast('只有房主可以關閉房間喔！', 'warn');
+            }
+
+            const playerCount = Object.keys(currentRoomData.players || {}).length;
+            const othersCount = Math.max(0, playerCount - 1);
+            const msg = othersCount > 0
+                ? `確定要關閉房間 ${currentRoomCode} 嗎？這會一鍵踢出其餘 ${othersCount} 位玩家並解散房間。`
+                : `確定要關閉並解散房間 ${currentRoomCode} 嗎？`;
+            if (!window.confirm(msg)) return;
+
+            const code = currentRoomCode;
+            isClosingRoomByHost = true;
+            stopHeartbeat();
+            stopVoiceChat();
+            if (roomUnsubscribe) {
+                roomUnsubscribe();
+                roomUnsubscribe = null;
+            }
+
+            try {
+                if (useLocalMode) {
+                    const room = getLocalRoom(code);
+                    if (room) {
+                        room.status = 'closed';
+                        room.players = {};
+                        saveLocalRoom(code, room);
+                    }
+                    removeLocalRoom(code, true);
+                } else {
+                    await update(getRoomRef(code), {
+                        status: 'closed',
+                        closedAt: Date.now(),
+                        players: {}
+                    });
+                    await remove(getRoomRef(code)).catch(() => {});
+                }
+                showToast(`已關閉房間 ${code}，並踢出所有玩家`, 'success');
+            } catch (err) {
+                console.warn('Close room error:', err);
+                showToast('關閉房間時發生錯誤，請稍後再試', 'error');
+            } finally {
+                leaveRoomLocal();
+            }
         }
 
         // ==========================================
@@ -931,6 +1047,7 @@
 
         function renderRoomState(data) {
             if (!data) return;
+            syncHeaderHostControls();
             if (data.status === 'waiting') {
                 switchView('waiting');
                 renderWaitingRoom(data);
@@ -1140,7 +1257,6 @@
             if (badge) badge.classList.add('hidden');
         }
 
-        // 直接寫入玩家選號（或逾時自動隨機補選）
         async function pickNumber(chosenNum = null, isAuto = false) {
             if (!currentRoomCode || !currentUser || isSubmittingPick || isSettlingRound) return;
             if (!currentRoomData || currentRoomData.status !== 'playing' || currentRoomData.matchFinished) return;
@@ -1411,7 +1527,6 @@
                 playersStatusEl.appendChild(row);
             });
 
-            // 同時以即時計算的連線數與已同步的 p.lines 判定本局獲勝者
             const winners = playersArr.filter(p => {
                 const computedLines = Array.isArray(p.card)
                     ? calculateBingoLines(p.card, drawnSet, gridSize).lines
@@ -1681,6 +1796,7 @@
             const isHost = currentUser && data.hostId === currentUser.uid;
             $('btn-play-again').textContent = isMatchOver ? '🔄 重新開賽！' : '⏭️ 立即下一局';
             $('btn-play-again').classList.toggle('hidden', !isHost);
+            $('btn-modal-close-room')?.classList.toggle('hidden', !(isHost && isMatchOver));
             $('winner-modal').classList.remove('hidden');
         }
 
@@ -2069,6 +2185,8 @@
         $('btn-create-room').addEventListener('click', createRoom);
         $('btn-join-room').addEventListener('click', joinRoom);
         $('btn-leave').addEventListener('click', leaveRoomLocal);
+        $('btn-close-room').addEventListener('click', closeRoomAsHost);
+        $('btn-modal-close-room')?.addEventListener('click', closeRoomAsHost);
         $('btn-modal-leave')?.addEventListener('click', leaveRoomLocal);
 
         $('btn-copy-code').addEventListener('click', () => {
